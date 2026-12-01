@@ -48,10 +48,44 @@ private:
 
 };
 
-class Tremolo {
+class Effect {
+public:
+    virtual ~Effect() = default;
+
+    explicit Effect(float sampleRate = 48000.0f) : m_sampleRate(sampleRate) {}
+
+    virtual float process(float input) = 0;
+    virtual void setSampleRate(float sampleRate) {
+        m_sampleRate = sampleRate;
+    }
+    virtual void reset() {}
+
+    void setBypass(bool bypass) {
+        m_bypass = bypass;
+    }
+    bool isBypassed() const {
+        return m_bypass;
+    }
+
+    float apply(float input) {
+        if(m_bypass) {
+            return input;
+        }
+        else {
+            return process(input);
+        }
+    }
+
+private:
+    bool m_bypass = false;
+protected: 
+    float m_sampleRate = 48000.0f;
+};
+
+class Tremolo : public Effect {
 public:
     explicit Tremolo(float depth = 0.5f, float sampleRate = 48000.0f,float rate = 4.0f)
-    : m_lfo(sampleRate, rate) {
+    : Effect(sampleRate), m_lfo(sampleRate, rate) {
         setDepth(depth);
     }
     
@@ -61,7 +95,7 @@ public:
     float getRate() const {
         return m_lfo.getFreq();
     }
-    void setSampleRate(float sampleRate) {
+    void setSampleRate(float sampleRate) override {
         m_lfo.setSampleRate(sampleRate);
     }
     float getSampleRate() const {
@@ -74,7 +108,7 @@ public:
         return m_depth;
     }
 
-    float process(float input) {
+    float process(float input) override {
         float normalized_lfo = (m_lfo.next() + 1.0f) / 2.0f;
         float effect_gain = 1.0f - m_depth * (1-normalized_lfo);
         return effect_gain * input;
@@ -89,7 +123,7 @@ enum class ClipMode {
     Soft, Hard
 };
 
-class Overdrive {
+class Overdrive : public Effect {
 public:
     explicit Overdrive(ClipMode clipMode = ClipMode::Soft, float drive = 5.0f, float level = 0.5f) 
     : m_clipMode(clipMode) {
@@ -116,7 +150,7 @@ public:
         return m_level;
     }
 
-    float process(float input) {
+    float process(float input) override {
         if(m_clipMode == ClipMode::Hard) {
             return std::clamp(m_drive * input, -1.0f, 1.0f) * m_level;
         }
@@ -131,10 +165,10 @@ private:
     float m_level;
 };
 
-class LowPassFilter {
+class LowPassFilter : public Effect {
 public:
     explicit LowPassFilter(float sampleRate = 48000.0f, float cutoff = 4000.0f) 
-    : m_sampleRate(sampleRate) {
+    : Effect(sampleRate) {
         setCutoff(cutoff);
     }
 
@@ -145,7 +179,7 @@ public:
     float getCutoff() const {
         return m_cutoff;
     }
-    void setSampleRate(float sampleRate) {
+    void setSampleRate(float sampleRate) override {
         m_sampleRate = sampleRate;
         setCutoff(m_cutoff);
     }
@@ -153,18 +187,17 @@ public:
         return m_sampleRate;
     }
 
-    void reset() {
+    void reset() override {
         m_prevOut = 0.0f;
     }
 
-    float process(float input) {
+    float process(float input) override {
         float output = m_prevOut + m_alpha * (input - m_prevOut);
         m_prevOut = output;
         return output;
     }
 
 private:
-    float m_sampleRate;
     float m_cutoff;
     float m_alpha;
     float m_prevOut = 0.0f;
