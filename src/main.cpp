@@ -48,27 +48,70 @@ private:
 
 };
 
+class Tremolo {
+public:
+    explicit Tremolo(float depth = 0.5f, float sampleRate = 48000.0f,float rate = 4.0f)
+    : m_lfo(sampleRate, rate) {
+        setDepth(depth);
+    }
+    
+    void setRate(float rate) {
+        m_lfo.setFreq(rate);
+    }
+    float getRate() const {
+        return m_lfo.getFreq();
+    }
+    void setSampleRate(float sampleRate) {
+        m_lfo.setSampleRate(sampleRate);
+    }
+    float getSampleRate() const {
+        return m_lfo.getSampleRate();
+    }
+    void setDepth(float depth) {
+        m_depth = std::clamp(depth, 0.0f, 1.0f);
+    }
+    float getDepth() const {
+        return m_depth;
+    }
+
+    float process(float input) {
+        float normalized_lfo = (m_lfo.next() + 1.0f) / 2.0f;
+        float effect_gain = 1.0f - m_depth * (1-normalized_lfo);
+        return effect_gain * input;
+    }
+
+private:
+    SineOsc m_lfo;
+    float m_depth;
+};
+
+struct AudioState {
+    SineOsc osc;
+    Tremolo trem;
+};
+
 void data_callback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
-    SineOsc* osc = static_cast<SineOsc*>(device->pUserData);
+    AudioState* audioState = static_cast<AudioState*>(device->pUserData);
     float* out = static_cast<float*>(output);
 
     for(ma_uint32 i = 0; i < frameCount; i++)
     {
-        out[i] = osc->next() * 0.2f;
+        out[i] = audioState->trem.process(audioState->osc.next()) * 0.2f;
     }
 
     (void)input;
 }
 
 int main() {
-    SineOsc oscilator(48000.0f, 440.0f);
-
+    AudioState audioState;
+    audioState.osc = SineOsc(48000.0f, 440.0f);
+    audioState.trem = Tremolo(0.8f, 48000.0f, 5.0f);
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.sampleRate = 48000.0f;
     config.playback.format = ma_format_f32;
     config.playback.channels = 1;
     config.dataCallback = data_callback;
-    config.pUserData = &oscilator;
+    config.pUserData = &audioState;
 
     ma_device device;
     ma_device_init(NULL, &config, &device);
