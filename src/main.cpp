@@ -131,11 +131,51 @@ private:
     float m_level;
 };
 
+class LowPassFilter {
+public:
+    explicit LowPassFilter(float sampleRate = 48000.0f, float cutoff = 4000.0f) 
+    : m_sampleRate(sampleRate) {
+        setCutoff(cutoff);
+    }
+
+    void setCutoff(float cutoff) {
+        m_cutoff = std::clamp(cutoff, 20.0f, m_sampleRate * 0.5f);
+        m_alpha = 1.0f - std::exp(-TWOPI * m_cutoff / m_sampleRate);
+    }
+    float getCutoff() const {
+        return m_cutoff;
+    }
+    void setSampleRate(float sampleRate) {
+        m_sampleRate = sampleRate;
+        setCutoff(m_cutoff);
+    }
+    float getSampleRate() const {
+        return m_sampleRate;
+    }
+
+    void reset() {
+        m_prevOut = 0.0f;
+    }
+
+    float process(float input) {
+        float output = m_prevOut + m_alpha * (input - m_prevOut);
+        m_prevOut = output;
+        return output;
+    }
+
+private:
+    float m_sampleRate;
+    float m_cutoff;
+    float m_alpha;
+    float m_prevOut = 0.0f;
+};
+
 struct AudioState {
     SineOsc osc;
     SineOsc fifth;
     Tremolo trem;
     Overdrive od;
+    LowPassFilter lpf;
 };
 
 void data_callback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
@@ -144,9 +184,10 @@ void data_callback(ma_device* device, void* output, const void* input, ma_uint32
 
     for(ma_uint32 i = 0; i < frameCount; i++)
     {
-        out[i] = audioState->od.process(
-            audioState->trem.process(
-                0.5f * (audioState->osc.next() + audioState->fifth.next()))) * 0.2f;
+        out[i] = audioState -> lpf.process(
+            audioState->od.process(
+                audioState->trem.process(
+                    0.5f * (audioState->osc.next() + audioState->fifth.next())))) * 0.2f;
     }
 
     (void)input;
@@ -155,7 +196,7 @@ void data_callback(ma_device* device, void* output, const void* input, ma_uint32
 int main() {
     AudioState audioState {
         SineOsc(48000.0f, 220.0f), SineOsc(48000.0f, 330.0f), Tremolo(0.0f, 48000.0f, 5.0f),
-        Overdrive(ClipMode::Soft, 10.0f, 0.2f)
+        Overdrive(ClipMode::Hard, 20.0f, 0.4f), LowPassFilter(48000.0f, 1000.0f)
     };
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.sampleRate = 48000;
