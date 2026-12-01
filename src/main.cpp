@@ -85,9 +85,57 @@ private:
     float m_depth;
 };
 
+enum class ClipMode {
+    Soft, Hard
+};
+
+class Overdrive {
+public:
+    explicit Overdrive(ClipMode clipMode = ClipMode::Soft, float drive = 5.0f, float level = 0.5f) 
+    : m_clipMode(clipMode) {
+        setDrive(drive);
+        setLevel(level);
+    }
+
+    void setClipMode(ClipMode clipMode) {
+        m_clipMode = clipMode;
+    }
+    ClipMode getClipMode() const {
+        return m_clipMode;
+    }
+    void setDrive(float drive) {
+        m_drive = std::clamp(drive, 1.0f, 50.0f);
+    }
+    float getDrive() const {
+        return m_drive;
+    }
+    void setLevel(float level) {
+        m_level = std::clamp(level, 0.0f, 1.0f);
+    }
+    float getLevel() const {
+        return m_level;
+    }
+
+    float process(float input) {
+        if(m_clipMode == ClipMode::Hard) {
+            return std::clamp(m_drive * input, -1.0f, 1.0f) * m_level;
+        }
+        else{
+            return std::tanh(m_drive * input) * m_level;
+        }
+    }
+
+private:
+    ClipMode m_clipMode;
+    float m_drive;
+    float m_level;
+};
+
 struct AudioState {
     SineOsc osc;
+    SineOsc fifth;
     Tremolo trem;
+    Overdrive od;
 };
 
 void data_callback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
@@ -96,25 +144,31 @@ void data_callback(ma_device* device, void* output, const void* input, ma_uint32
 
     for(ma_uint32 i = 0; i < frameCount; i++)
     {
-        out[i] = audioState->trem.process(audioState->osc.next()) * 0.2f;
+        out[i] = audioState->od.process(
+            audioState->trem.process(
+                0.5f * (audioState->osc.next() + audioState->fifth.next()))) * 0.2f;
     }
 
     (void)input;
 }
 
 int main() {
-    AudioState audioState;
-    audioState.osc = SineOsc(48000.0f, 440.0f);
-    audioState.trem = Tremolo(0.8f, 48000.0f, 5.0f);
+    AudioState audioState {
+        SineOsc(48000.0f, 220.0f), SineOsc(48000.0f, 330.0f), Tremolo(0.0f, 48000.0f, 5.0f),
+        Overdrive(ClipMode::Soft, 10.0f, 0.2f)
+    };
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
-    config.sampleRate = 48000.0f;
+    config.sampleRate = 48000;
     config.playback.format = ma_format_f32;
     config.playback.channels = 1;
     config.dataCallback = data_callback;
     config.pUserData = &audioState;
 
     ma_device device;
-    ma_device_init(NULL, &config, &device);
+    if(ma_device_init(NULL, &config, &device) != 0) {
+        std::cerr << "miniaudio device init failed \n";
+        return -1;
+    }
 
     ma_result result = ma_device_start(&device);
 
