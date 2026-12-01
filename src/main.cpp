@@ -1,3 +1,4 @@
+#include <cstdio>
 #define MINIAUDIO_IMPLEMENTATION
 #include "miniaudio.h"
 
@@ -24,7 +25,7 @@ public:
     }
 
     void setFreq(float freq) {
-        m_freq = std::clamp(freq, 0.0f, m_sampleRate * 0.5f);
+        m_freq = std::clamp(freq, 0.0f, m_sampleRate * 0.5f); //[0, Nyquist]
         m_phaseIncrement = m_freq / m_sampleRate;
     }
     float getFreq() const {
@@ -47,12 +48,38 @@ private:
 
 };
 
+void data_callback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
+    SineOsc* osc = static_cast<SineOsc*>(device->pUserData);
+    float* out = static_cast<float*>(output);
+
+    for(ma_uint32 i = 0; i < frameCount; i++)
+    {
+        out[i] = osc->next() * 0.2f;
+    }
+
+    (void)input;
+}
+
 int main() {
     SineOsc oscilator(48000.0f, 440.0f);
 
-    for (int i = 0; i < 20; i++){
-        std::cout << "Next value: " <<  oscilator.next() << "\n";
-    }
+    ma_device_config config = ma_device_config_init(ma_device_type_playback);
+    config.sampleRate = 48000.0f;
+    config.playback.format = ma_format_f32;
+    config.playback.channels = 1;
+    config.dataCallback = data_callback;
+    config.pUserData = &oscilator;
+
+    ma_device device;
+    ma_device_init(NULL, &config, &device);
+
+    ma_result result = ma_device_start(&device);
+
+    std::cout << "miniaudio start result: " << result << "\n";
+
+    std::cin.get();
+
+    ma_device_uninit(&device);
 
     return 0;
 }
