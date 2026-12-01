@@ -5,6 +5,7 @@
 #include <cmath>
 #include <iostream>
 #include <algorithm>
+#include <vector>
 
 constexpr float PI    = 3.14159265358979323846f;
 constexpr float TWOPI = 2.0f * PI;
@@ -203,12 +204,48 @@ private:
     float m_prevOut = 0.0f;
 };
 
+class EffectChain {
+public:
+    EffectChain(std::initializer_list<Effect*> effects = {}) {
+        for(Effect* effect : effects) {
+            addEffect(effect);
+        }
+    }
+
+    void addEffect(Effect* effect) {
+        if(effect != nullptr) {
+            m_effects.push_back(effect);
+        }
+    }
+
+    float apply(float input) {
+        float output = input;
+        for(Effect* effect: m_effects) {
+            output = effect->apply(output);
+        }
+        return output;
+    }
+
+    void setSampleRate(float sampleRate) {
+        for(Effect* effect: m_effects) {
+            effect->setSampleRate(sampleRate);
+        }
+    }
+
+    void reset() {
+        for(Effect* effect: m_effects) {
+            effect->reset();
+        }
+    }
+
+private:
+    std::vector<Effect*> m_effects;
+};
+
 struct AudioState {
     SineOsc osc;
     SineOsc fifth;
-    Tremolo trem;
-    Overdrive od;
-    LowPassFilter lpf;
+    EffectChain chain;
 };
 
 void data_callback(ma_device* device, void* output, const void* input, ma_uint32 frameCount) {
@@ -217,19 +254,18 @@ void data_callback(ma_device* device, void* output, const void* input, ma_uint32
 
     for(ma_uint32 i = 0; i < frameCount; i++)
     {
-        out[i] = audioState -> lpf.process(
-            audioState->od.process(
-                audioState->trem.process(
-                    0.5f * (audioState->osc.next() + audioState->fifth.next())))) * 0.2f;
+        out[i] = audioState -> chain.apply(0.5f * (audioState->osc.next() + audioState->fifth.next())) * 0.2f;
     }
 
     (void)input;
 }
 
 int main() {
+    Tremolo trem(0.5f, 48000.0f, 4.0f);
+    Overdrive od(ClipMode::Soft, 10.0f, 0.5f);
+    LowPassFilter lpf(48000.0f, 4000.0f);
     AudioState audioState {
-        SineOsc(48000.0f, 220.0f), SineOsc(48000.0f, 330.0f), Tremolo(0.0f, 48000.0f, 5.0f),
-        Overdrive(ClipMode::Hard, 20.0f, 0.4f), LowPassFilter(48000.0f, 1000.0f)
+        SineOsc(48000.0f, 220.0f), SineOsc(48000.0f, 330.0f), EffectChain{&trem, &od, &lpf}
     };
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.sampleRate = 48000;
