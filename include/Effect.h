@@ -1,24 +1,17 @@
 #pragma once
 
 class Effect {
-public:
-    explicit Effect(float sampleRate = 48000.0f)
-    : m_sampleRate(sampleRate) {}
+  public:
+    explicit Effect(float sampleRate = 48000.0f) : m_sampleRate(sampleRate) {}
 
     virtual ~Effect() = default;
 
     virtual float process(float input) = 0;
-    virtual void setSampleRate(float sampleRate) {
-        m_sampleRate = sampleRate;
-    }
+    virtual void setSampleRate(float sampleRate) { m_sampleRate = sampleRate; }
     virtual void reset() {}
 
-    void setBypass(bool bypass) {
-        m_bypass = bypass;
-    }
-    bool isBypassed() const {
-        return m_bypass;
-    }
+    void setBypass(bool bypass) { m_bypass = bypass; }
+    bool isBypassed() const { return m_bypass; }
 
     float apply(float input) {
         if (m_bypass) {
@@ -27,9 +20,9 @@ public:
         return process(input);
     }
 
-private:
+  private:
     bool m_bypass = false;
 
-protected:
+  protected:
     float m_sampleRate = 48000.0f;
 };

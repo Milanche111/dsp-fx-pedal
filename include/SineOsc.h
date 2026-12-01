@@ -6,9 +6,8 @@
 #include "DspConstants.h"
 
 class SineOsc {
-public:
-    explicit SineOsc(float sampleRate = 48000.0f, float freq = 440.0f)
-    : m_sampleRate(sampleRate) {
+  public:
+    explicit SineOsc(float sampleRate = 48000.0f, float freq = 440.0f) : m_sampleRate(sampleRate) {
         setFreq(freq);
     }
 
@@ -24,19 +23,15 @@ public:
         m_freq = std::clamp(freq, 0.0f, m_sampleRate * 0.5f); // [0, Nyquist]
         m_phaseIncrement = m_freq / m_sampleRate;
     }
-    float getFreq() const {
-        return m_freq;
-    }
+    float getFreq() const { return m_freq; }
 
     void setSampleRate(float sampleRate) {
         m_sampleRate = sampleRate;
         setFreq(m_freq);
     }
-    float getSampleRate() const {
-        return m_sampleRate;
-    }
+    float getSampleRate() const { return m_sampleRate; }
 
-private:
+  private:
     float m_sampleRate;
     float m_freq = 0;
     float m_phaseIncrement = 0;
