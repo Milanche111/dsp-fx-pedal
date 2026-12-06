@@ -3,6 +3,7 @@
 
 #include <iostream>
 
+#include "Delay.h"
 #include "EffectChain.h"
 #include "LowPassFilter.h"
 #include "Overdrive.h"
@@ -32,11 +33,13 @@ void data_callback(ma_device *device, void *output, const void *input, ma_uint32
 }
 
 int main() {
-    Tremolo trem(0.5f, 48000.0f, 4.0f);
-    Overdrive od(ClipMode::Soft, 10.0f, 0.5f);
+    Tremolo trem(0.0f, 48000.0f, 4.0f);
+    Overdrive od(ClipMode::Soft, 20.0f, 0.5f);
     LowPassFilter lpf(48000.0f, 4000.0f);
+    Delay delay(48000.0f, 0.3f, 0.5f, 0.3f);
     AudioState audioState{SineOsc(48000.0f, 220.0f), SineOsc(48000.0f, 330.0f),
-                          PluckEnvelope(48000.0f, 2.0f, 2.5f), EffectChain{&trem, &od, &lpf}};
+                          PluckEnvelope(48000.0f, 0.5f, 0.7f),
+                          EffectChain{&trem, &od, &lpf, &delay}};
 
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.sampleRate = 48000;
